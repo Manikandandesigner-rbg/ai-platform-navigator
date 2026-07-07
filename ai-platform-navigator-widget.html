@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Platform Navigator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F5F6F8;
+    --panel:#FFFFFF;
+    --ink:#1A1D29;
+    --muted:#69707E;
+    --line:#E3E6EB;
+    --accent:#2A5C8A;
+    --accent-soft:#EAF1F7;
+    --amber:#C97B3D;
+    --amber-soft:#FBF0E6;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;
+    padding:0;
+    background:transparent; /* so it blends into the SharePoint section rather than a full page */
+    font-family:'Inter',system-ui,sans-serif;
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- Self-contained widget shell ---------- */
+  .widget{
+    width:100%;
+    max-width:480px;
+    height:640px;
+    margin:0 auto;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:18px;
+    box-shadow:0 2px 10px rgba(20,24,34,.06);
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  .w-header{
+    padding:16px 18px 12px 18px;
+    border-bottom:1px solid var(--line);
+    flex-shrink:0;
+  }
+  .w-header h2{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:16.5px;
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  .w-header p{
+    margin:2px 0 10px 0;
+    color:var(--muted);
+    font-size:12px;
+  }
+
+  /* Compact horizontal step tracker (replaces the old sidebar map) */
+  .steps{
+    display:flex;
+    gap:5px;
+  }
+  .step-chip{
+    flex:1;
+    height:5px;
+    border-radius:3px;
+    background:#E7E9ED;
+    transition:background .25s ease;
+  }
+  .step-chip.done{ background:var(--accent); }
+  .step-chip.active{ background:var(--amber); }
+
+  .w-body{
+    flex:1;
+    overflow-y:auto;
+    padding:16px 18px;
+  }
+  .w-footer{
+    flex-shrink:0;
+    padding:8px 18px 14px 18px;
+    border-top:1px solid var(--line);
+    display:flex;
+    justify-content:flex-end;
+  }
+  .restart-btn{
+    font-size:11.5px;
+    color:var(--muted);
+    background:none;
+    border:1px solid var(--line);
+    padding:6px 12px;
+    border-radius:20px;
+    cursor:pointer;
+    font-family:'Inter',sans-serif;
+  }
+  .restart-btn:hover{ border-color:var(--accent); color:var(--accent); }
+
+  .msg{
+    display:flex;
+    gap:9px;
+    margin-bottom:14px;
+    max-width:92%;
+    animation:rise .3s ease;
+  }
+  @keyframes rise{ from{opacity:0; transform:translateY(5px);} to{opacity:1; transform:translateY(0);} }
+  .avatar{
+    width:24px; height:24px;
+    border-radius:7px;
+    flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Space Grotesk',sans-serif;
+    font-size:10.5px;
+    font-weight:600;
+  }
+  .msg.bot .avatar{ background:var(--accent-soft); color:var(--accent); }
+  .msg.user{ margin-left:auto; flex-direction:row-reverse; }
+  .msg.user .avatar{ background:#EFEFF2; color:var(--muted); }
+  .bubble{
+    background:var(--panel);
+    border:1px solid var(--line);
+    padding:10px 13px;
+    border-radius:12px;
+    font-size:13px;
+    line-height:1.5;
+  }
+  .msg.bot .bubble{ border-top-left-radius:3px; }
+  .msg.user .bubble{ border-top-right-radius:3px; background:var(--accent); color:#fff; border-color:var(--accent); }
+  .bubble b{ font-weight:600; }
+
+  .result-card{
+    max-width:92%;
+    margin:2px 0 16px 33px;
+    background:var(--amber-soft);
+    border:1px solid #EBD3B5;
+    border-radius:12px;
+    padding:13px 15px;
+  }
+  .result-card .tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:9.5px;
+    text-transform:uppercase;
+    letter-spacing:.06em;
+    color:var(--amber);
+    margin-bottom:4px;
+  }
+  .result-card .platform{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:17px;
+    font-weight:700;
+    margin-bottom:4px;
+  }
+  .result-card .desc{ font-size:12px; color:#5A4530; line-height:1.5; }
+
+  .choices{
+    display:flex;
+    flex-wrap:wrap;
+    gap:7px;
+    margin:2px 0 16px 33px;
+  }
+  .choice-btn{
+    background:var(--panel);
+    border:1.4px solid var(--accent);
+    color:var(--accent);
+    font-family:'Inter',sans-serif;
+    font-weight:600;
+    font-size:12px;
+    padding:7px 13px;
+    border-radius:8px;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+  .choice-btn:hover{ background:var(--accent); color:#fff; }
+  .choice-btn:disabled{ opacity:.4; cursor:default; }
+
+  .w-body::-webkit-scrollbar{ width:6px; }
+  .w-body::-webkit-scrollbar-thumb{ background:#D6D9DE; border-radius:8px; }
+
+  @media (max-width:420px){
+    .widget{ height:560px; border-radius:0; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="widget">
+    <div class="w-header">
+      <h2>AI Platform Navigator</h2>
+      <p>Answer a few questions to find the right platform.</p>
+      <div class="steps" id="steps"></div>
+    </div>
+
+    <div class="w-body" id="chatScroll"></div>
+
+    <div class="w-footer">
+      <button class="restart-btn" onclick="restart()">&#8634; Start over</button>
+    </div>
+  </div>
+
+<script>
+/* ---------------- Decision tree state machine ---------------- */
+
+const TOTAL_STEPS = 5; // user type, use case status, approval, gxp, recommendation
+
+let state = { userType:null, step:0 };
+
+const chat = document.getElementById('chatScroll');
+
+function botMsg(html){
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `<div class="avatar">AI</div><div class="bubble">${html}</div>`;
+  chat.appendChild(div);
+  scrollDown();
+}
+
+function userMsg(text){
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="avatar">You</div><div class="bubble">${text}</div>`;
+  chat.appendChild(div);
+  scrollDown();
+}
+
+function choices(options, onPick){
+  const div = document.createElement('div');
+  div.className = 'choices';
+  options.forEach(opt=>{
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = opt;
+    btn.onclick = ()=>{
+      Array.from(div.children).forEach(b=>b.disabled = true);
+      userMsg(opt);
+      onPick(opt);
+    };
+    div.appendChild(btn);
+  });
+  chat.appendChild(div);
+  scrollDown();
+}
+
+function resultCard(tag, platform, desc){
+  const div = document.createElement('div');
+  div.className = 'result-card';
+  div.innerHTML = `<div class="tag">${tag}</div><div class="platform">${platform}</div><div class="desc">${desc}</div>`;
+  chat.appendChild(div);
+  scrollDown();
+}
+
+function scrollDown(){
+  requestAnimationFrame(()=>{ chat.scrollTop = chat.scrollHeight; });
+}
+
+function renderSteps(){
+  const stepsEl = document.getElementById('steps');
+  stepsEl.innerHTML = '';
+  for(let i=0;i<TOTAL_STEPS;i++){
+    const chip = document.createElement('div');
+    chip.className = 'step-chip' + (i < state.step ? ' done' : (i === state.step ? ' active' : ''));
+    stepsEl.appendChild(chip);
+  }
+}
+
+function advance(){
+  state.step++;
+  renderSteps();
+}
+
+/* ---------------- Flow ---------------- */
+
+function start(){
+  state = { userType:null, step:0 };
+  chat.innerHTML = '';
+  renderSteps();
+
+  botMsg("Hi! I'll help you pick the right AI platform. First: <b>what's your user type?</b>");
+  choices(["Citizen Data Scientist","Data Scientist","AI Engineer","Just need AI model / API access"], (opt)=>{
+    advance();
+    if(opt === "Just need AI model / API access"){
+      askGateway();
+      return;
+    }
+    state.userType = opt;
+    askCatalogue();
+  });
+}
+
+function askCatalogue(){
+  botMsg("Is your use case already <b>defined in the Enterprise AI Catalogue</b>?");
+  choices(["Yes, it's in the catalogue","No, it's new"], (opt)=>{
+    const yes = opt.startsWith("Yes");
+    advance();
+    if(yes){
+      botMsg("Good news &mdash; you don't need onboarding. <b>Visit the Enterprise AI Catalogue page</b> and contact the specific team listed there for your solution.");
+      resultCard("Next step","Enterprise AI Catalogue","Visit the catalogue page and reach out to the owning team directly to get set up.");
+      state.step = TOTAL_STEPS; renderSteps();
+      offerRestart();
+    } else {
+      botMsg("No problem. You'll need to <b>define your use case and submit it for approval</b> first.");
+      choices(["My use case has been approved &rarr;"], ()=>{
+        askGovernance();
+      });
+    }
+  });
+}
+
+function askGovernance(){
+  botMsg("Next, <b>fill out the accelerator form</b> and contact the team for <b>Governance approval</b>.");
+  choices(["Governance approved &rarr;"], ()=>{
+    advance();
+    askGXP();
+  });
+}
+
+function askGXP(){
+  botMsg("Is your use case <b>GXP qualified</b>?");
+  choices(["Yes, GXP qualified","No, not GXP qualified"], (opt)=>{
+    const yes = opt.startsWith("Yes");
+    state.gxp = yes;
+    advance();
+    routeByUserType();
+  });
+}
+
+function routeByUserType(){
+  const type = state.userType;
+
+  if(type === "Citizen Data Scientist"){
+    if(state.gxp){
+      botMsg("Last question &mdash; what's your <b>cost model</b>?");
+      choices(["Pay per use","License based"], (opt)=>{
+        advance();
+        if(opt === "Pay per use"){
+          finish("Amazon Quick Suite","Citizen Data Scientist · GXP qualified · pay-per-use","Recommended for GXP-qualified, pay-per-use workloads.");
+        } else {
+          finish("NotebookLM","Citizen Data Scientist · GXP qualified · license based","Recommended for GXP-qualified, license-based workloads.");
+        }
+      });
+    } else {
+      finish("Dataiku","Citizen Data Scientist · not GXP qualified","Recommended platform when GXP qualification isn't required.");
+    }
+  }
+
+  else if(type === "Data Scientist"){
+    if(state.gxp){
+      finish("Domino (code-first)","Data Scientist · GXP qualified","Recommended code-first environment for GXP-qualified work.");
+    } else {
+      finish("AIG","Data Scientist · not GXP qualified","Recommended platform when GXP qualification isn't required.");
+    }
+  }
+
+  else if(type === "AI Engineer"){
+    if(state.gxp){
+      finish("AIG","AI Engineer · GXP qualified","Recommended platform for GXP-qualified AI engineering work.");
+    } else {
+      finish("Azimuth","AI Engineer · not GXP qualified","Recommended platform when GXP qualification isn't required.");
+    }
+  }
+}
+
+function finish(platform, tag, desc){
+  botMsg(`Based on your answers, here's your platform:`);
+  resultCard(tag, platform, desc);
+  offerRestart();
+}
+
+function askGateway(){
+  botMsg("The <b>AI Gateway</b> is used to access AI models and API connections directly. Have you already <b>requested access at the AI Gateway</b>?");
+  choices(["Yes, I have access","No, not yet"], (opt)=>{
+    const yes = opt.startsWith("Yes");
+    state.step = TOTAL_STEPS; renderSteps();
+    if(yes){
+      resultCard("Next step","AI Gateway","You're all set &mdash; use your existing AI Gateway access to connect to models and APIs.");
+    } else {
+      resultCard("Next step","Request AI Gateway Access","Submit a request for AI Gateway access to start using AI models and API connections.");
+    }
+    offerRestart();
+  });
+}
+
+function offerRestart(){
+  const div = document.createElement('div');
+  div.className = 'choices';
+  const btn = document.createElement('button');
+  btn.className = 'choice-btn';
+  btn.textContent = 'Start a new search';
+  btn.onclick = start;
+  div.appendChild(btn);
+  chat.appendChild(div);
+  scrollDown();
+}
+
+function restart(){ start(); }
+
+start();
+</script>
+</body>
+</html>
